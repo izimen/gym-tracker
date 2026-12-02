@@ -3,7 +3,14 @@ Firestore database module for storing gym entry history.
 Uses Google Cloud Firestore for persistence on Cloud Run.
 """
 
-from google.cloud import firestore
+import os
+
+# DB_BACKEND=sqlite: home server, documents in a local SQLite file (docstore.py, same API subset).
+# Default: Google Cloud Firestore (Cloud Run).
+if os.environ.get('DB_BACKEND', 'firestore').lower() == 'sqlite':
+    import docstore as firestore
+else:
+    from google.cloud import firestore
 from datetime import datetime, timedelta
 import pytz
 import bcrypt
