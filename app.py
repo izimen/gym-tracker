@@ -368,6 +368,7 @@ def refresh_data():
 
 
 @app.route('/health')
+@limiter.exempt  # polled every minute by monitoring (Uptime Kuma, Docker healthcheck)
 def health():
     """Health check endpoint with Firestore connectivity test"""
     result = {'status': 'healthy', 'timestamp': datetime.now().isoformat(), 'firestore': False}
