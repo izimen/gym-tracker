@@ -245,23 +245,35 @@ def _deep_merge(base, new):
     return out
 
 
-def _encode(o):
+def _to_json(o):
+    """Python value -> JSON-safe value. Datetimes become {"__datetime__": iso}; keys of stored
+    maps that start with "__" get one more "__" so user data can never forge the datetime tag."""
+    if isinstance(o, dict):
+        return {('__' + k if k.startswith('__') else k): _to_json(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_to_json(v) for v in o]
     if isinstance(o, datetime):
         return {_DT_TAG: o.isoformat()}
     if isinstance(o, date):
         return o.isoformat()
+    if o is None or isinstance(o, (str, int, float, bool)):
+        return o
     raise TypeError(f'Cannot store {type(o).__name__}')
 
 
-def _decode(d):
-    if len(d) == 1 and _DT_TAG in d:
-        return datetime.fromisoformat(d[_DT_TAG])
-    return d
+def _from_json(o):
+    if isinstance(o, dict):
+        if len(o) == 1 and _DT_TAG in o:
+            return datetime.fromisoformat(o[_DT_TAG])
+        return {(k[2:] if k.startswith('__') else k): _from_json(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_from_json(v) for v in o]
+    return o
 
 
 def _dumps(data):
-    return json.dumps(data, default=_encode, ensure_ascii=False)
+    return json.dumps(_to_json(data), ensure_ascii=False)
 
 
 def _loads(text):
-    return json.loads(text, object_hook=_decode)
+    return _from_json(json.loads(text))

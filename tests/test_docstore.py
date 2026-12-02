@@ -123,3 +123,11 @@ def test_collections_listing(db):
     db.collection('b').document('1').set({})
     db.collection('a').document('1').set({})
     assert [c.id for c in db.collections()] == ['a', 'b']
+
+
+def test_user_data_cannot_forge_datetime_tag(db):
+    ref = db.collection('workouts').document('w')
+    evil = {'weight_data': {'__datetime__': 'not-a-date'}, 'm': {'__x': 1, 'a': {'__datetime__': '2026-01-01'}}}
+    ref.set(evil)
+    assert ref.get().to_dict() == evil
+    assert ids(db.collection('workouts').where('weight_data', '!=', 'x')) == ['w']
