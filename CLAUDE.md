@@ -57,7 +57,7 @@ python app.py
 python -m pytest tests/ -v
 
 # Deploy to the home server (Cloud Run deploy workflow is disabled)
-git archive main | ssh laptop-01 'cd /opt/stacks/gym-tracker && rm -rf src && mkdir src && tar -x -C src && docker compose up -d --build'
+bash D:/homelab/skrypty/deploy.sh gym-tracker   # after git push
 ```
 
 ## Git
