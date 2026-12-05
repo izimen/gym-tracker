@@ -2,9 +2,11 @@
 
 ## Project
 
-CubeFitness Gym Tracker — web app tracking gym occupancy and personal workouts. Deployed on Google Cloud Run, uses Firestore as database.
+CubeFitness Gym Tracker — web app tracking gym occupancy and personal workouts.
+Since 2026-12-05 it runs on the home server (laptop-01, `/opt/stacks/gym-tracker`, SQLite via `DB_BACKEND=sqlite`).
+The old Cloud Run service is internal-only and Firestore is kept as a copy.
 
-**URL:** https://gym-tracker-gcy45fsdkq-lm.a.run.app
+**URL:** https://laptop-01.tail9e15c3.ts.net:8447 (tailnet only)
 **Repo:** https://github.com/izimen/gym-tracker
 
 ## Stack
@@ -54,15 +56,14 @@ python app.py
 # Run tests
 python -m pytest tests/ -v
 
-# Deploy (automatic on push to main via PR)
-# CI runs: pip install deps → pytest → deploy to Cloud Run
+# Deploy to the home server (Cloud Run deploy workflow is disabled)
+git archive main | ssh laptop-01 'cd /opt/stacks/gym-tracker && rm -rf src && mkdir src && tar -x -C src && docker compose up -d --build'
 ```
 
-## Branch Protection
+## Git
 
-- `main` requires PR (no direct push, no force push)
-- Security scan + Snyk check on PRs
-- Deploy workflow runs pytest smoke tests before Cloud Run deploy
+- Commit and push straight to `main` (no PR needed). Force push and deleting `main` are blocked.
+- No Co-Authored-By lines.
 
 ## Environment Variables (GitHub Secrets)
 
