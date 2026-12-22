@@ -1,17 +1,19 @@
 # Use secure, minimal Alpine-based Python image
 # https://hub.docker.com/_/python
-FROM python:3.12-alpine
+FROM python:3.12.16-alpine3.24
 
 # Allow statements and log messages to immediately appear in the Knative logs
 ENV PYTHONUNBUFFERED True
 
-# Copy local code to the container image.
 ENV APP_HOME /app
 WORKDIR $APP_HOME
-COPY . ./
 
-# Install production dependencies.
+# Install production dependencies (own layer: rebuilt only when requirements.txt changes).
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy local code to the container image.
+COPY . ./
 
 # Run the web service on container startup. Here we use the gunicorn
 # webserver, with one worker process and 8 threads.
