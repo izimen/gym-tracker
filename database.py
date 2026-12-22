@@ -1190,12 +1190,13 @@ def get_data_completeness_for_month(year: int, month: int) -> dict:
     return result
 
 
-def get_best_hours(top_n: int = 3, cached_data: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+def get_best_hours(top_n: int = 3, cached_data: Optional[List[Dict[str, Any]]] = None, averages: Optional[Dict[int, float]] = None) -> List[Dict[str, Any]]:
     """
     Get the N best hours with lowest average occupancy.
     Returns: [{'hour': 6, 'avg': 5.2, 'label': '6:00'}, ...]
     """
-    averages = get_hourly_averages(cached_data=cached_data)
+    if averages is None:
+        averages = get_hourly_averages(cached_data=cached_data)
     
     # Filter out hours with no data (avg = 0 means no data)
     hours_with_data = [(h, avg) for h, avg in averages.items() if avg > 0]
@@ -1238,7 +1239,7 @@ def get_hourly_stats() -> dict:
     cached_data = fetch_recent_hourly_data()
     
     averages = get_hourly_averages(cached_data=cached_data)
-    best_hours = get_best_hours(3, cached_data=cached_data)
+    best_hours = get_best_hours(3, averages=averages)
     
     # Use cached data for count
     data_points = len(cached_data)
@@ -1489,7 +1490,7 @@ def get_weekday_hour_average(weekday: int, hour: int, days: Optional[int] = None
     return 0
 
 
-def get_archive_range(cached_data: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def get_archive_range(cached_data: List[Dict[str, Any]], _preprocessed: Optional[dict] = None) -> Optional[Dict[str, Any]]:
     """First/last date of the occupancy archive and the number of complete days used in the stats."""
     dates = sorted({d['date'] for d in cached_data if d.get('date')})
     if not dates:
@@ -1498,7 +1499,7 @@ def get_archive_range(cached_data: List[Dict[str, Any]]) -> Optional[Dict[str, A
         'from': dates[0],
         'to': dates[-1],
         'days': len(dates),
-        'complete_days': len(_preprocess_daily_hourly(cached_data)),
+        'complete_days': len(_preprocess_daily_hourly(cached_data) if _preprocessed is None else _preprocessed),
     }
 
 
@@ -1522,19 +1523,21 @@ def get_extended_occupancy_stats() -> Dict[str, Any]:
 
     # 3. Pass preprocessed data to all functions (no re-grouping or re-filtering)
     today_hour_avg = get_weekday_hour_average(now.weekday(), now.hour, cached_data=cached_data)
+    daily = get_daily_averages(_preprocessed=preprocessed)
+    hourly = get_hourly_averages(_preprocessed=preprocessed)
 
     result = {
         'current_weekday': WEEKDAY_NAMES_SHORT[now.weekday()],
         'current_hour': now.hour,
-        'daily_averages': get_daily_averages(_preprocessed=preprocessed),
-        'hourly_averages': get_hourly_averages(_preprocessed=preprocessed),
-        'current_hour_avg': get_current_hour_average(cached_data=cached_data),
-        'today_avg': get_today_average(cached_data=cached_data),
+        'daily_averages': daily,
+        'hourly_averages': hourly,
+        'current_hour_avg': hourly.get(now.hour, 0),
+        'today_avg': daily.get(WEEKDAY_NAMES_SHORT[now.weekday()], 0),
         'today_hour_avg': today_hour_avg,
         'best_times': get_best_day_hour_combos(3, _preprocessed=preprocessed),
         'worst_times': get_worst_day_hour_combos(3, _preprocessed=preprocessed),
         'weekday_name_full': WEEKDAY_NAMES_PL[now.weekday()],
-        'archive': get_archive_range(cached_data),
+        'archive': get_archive_range(cached_data, preprocessed),
     }
     _set_cache('extended_stats', result)
     return result

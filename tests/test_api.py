@@ -95,3 +95,19 @@ def test_week_label_uses_iso_year(client, monkeypatch):
     monkeypatch.setattr(database, 'datetime', Fixed)
     last = database.get_weekly_workout_history(weeks=1, user_id='u')[-1]
     assert (last['start_date'], last['week']) == ('2024-12-30', '2025-W01')
+
+
+def test_extended_stats_match_the_single_functions(client, monkeypatch):
+    monkeypatch.setattr(database, '_cache', {})
+    for day in range(1, 29):
+        d = database.datetime(2026, 6, day)
+        for hour in range(6, 24):
+            database.get_db().collection('hourly_occupancy').document(f'2026-06-{day:02d}-{hour:02d}').set(
+                {'date': f'2026-06-{day:02d}', 'hour': hour, 'weekday': d.weekday(), 'occupancy': (hour - 5) * (day % 5 + 1)})
+    data = database.fetch_recent_hourly_data()
+    stats = database.get_extended_occupancy_stats()
+    assert stats['current_hour_avg'] == database.get_current_hour_average(cached_data=data)
+    assert stats['today_avg'] == database.get_today_average(cached_data=data)
+    assert stats['archive'] == database.get_archive_range(data)
+    assert stats['archive']['complete_days'] == 28
+    assert database.get_hourly_stats()['best_hours'] == database.get_best_hours(3, cached_data=data)
