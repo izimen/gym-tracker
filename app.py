@@ -5,6 +5,7 @@ Backend server that scrapes gym entry data and serves it via API
 
 from flask import Flask, jsonify, render_template, request, redirect
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 import requests
 from bs4 import BeautifulSoup
 import re
@@ -31,6 +32,9 @@ except Exception as e:
     FIRESTORE_ENABLED = False
 
 app = Flask(__name__)
+# One reverse proxy in front (tailscale serve / kino-proxy) sets X-Forwarded-For. Without this the
+# rate limiter saw the proxy's address and all users shared one limit.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 # Session secret key — MUST be set via env var in production
 _secret_key = os.environ.get('SECRET_KEY')

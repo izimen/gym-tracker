@@ -28,12 +28,9 @@ def admin_reset_password():
     if err:
         return err
 
-    data = request.get_json()
-    if not data:
+    username, new_password = extensions.read_credentials('username', 'new_password')
+    if username is None:
         return jsonify({'success': False, 'error': 'No data provided'}), 400
-
-    username = data.get('username', '').strip()
-    new_password = data.get('new_password', '')
 
     result = database.admin_reset_password(username, new_password)
 

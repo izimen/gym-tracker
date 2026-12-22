@@ -1,8 +1,9 @@
 """Workout routes: CRUD, month view, dashboard stats, strength, progression."""
 
 from flask import Blueprint, jsonify, request, render_template, current_app
-from pydantic import BaseModel, field_validator
-from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+from datetime import date as dt_date
+from typing import Literal, Optional, Union
 import re
 import database
 import extensions
@@ -10,17 +11,40 @@ import extensions
 workouts_bp = Blueprint('workouts', __name__)
 
 
+# The form sends '' for a field left empty
+WeightValue = Union[Literal[''], None, int, float]
+
+
+class WeightEntry(BaseModel):
+    kg: WeightValue = ''
+    sets: WeightValue = ''
+    reps: WeightValue = ''
+
+    @field_validator('kg', 'sets', 'reps')
+    @classmethod
+    def validate_range(cls, v):
+        if isinstance(v, (int, float)):
+            if not 0 <= v <= 10000:
+                raise ValueError('Wartość musi być liczbą od 0 do 10000')
+            return int(v) if v == int(v) else v
+        return ''
+
+
 class WorkoutPayload(BaseModel):
     date: str
     body_parts: list[str]
-    weight_data: Optional[dict] = None
-    notes: Optional[str] = None
+    weight_data: Optional[dict[str, WeightEntry]] = None
+    notes: Optional[str] = Field(default=None, max_length=5000)
 
     @field_validator('date')
     @classmethod
     def validate_date_format(cls, v):
-        if not re.match(r'^\d{4}-\d{2}-\d{2}$', v):
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', v):
             raise ValueError('Format daty musi być YYYY-MM-DD')
+        try:
+            dt_date.fromisoformat(v)
+        except ValueError:
+            raise ValueError('Nie ma takiej daty')
         return v
 
     @field_validator('body_parts')
@@ -31,6 +55,14 @@ class WorkoutPayload(BaseModel):
         valid = database.BODY_PARTS.keys()
         for part in v:
             if part not in valid:
+                raise ValueError(f'Nieprawidłowa partia ciała: {part}')
+        return v
+
+    @field_validator('weight_data')
+    @classmethod
+    def validate_weight_parts(cls, v):
+        for part in v or {}:
+            if part not in database.BODY_PARTS:
                 raise ValueError(f'Nieprawidłowa partia ciała: {part}')
         return v
 
@@ -53,7 +85,7 @@ def save_workout():
         return err
 
     data = request.get_json()
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({'error': 'Brak danych'}), 400
 
     try:
@@ -62,7 +94,8 @@ def save_workout():
         return jsonify({'error': str(e).split('\n')[0]}), 400
 
     try:
-        database.save_workout(payload.date, payload.body_parts, payload.weight_data, payload.notes, user_id)
+        weight_data = {part: w.model_dump() for part, w in (payload.weight_data or {}).items()}
+        database.save_workout(payload.date, payload.body_parts, weight_data, payload.notes, user_id)
         return jsonify({'success': True, 'date': payload.date})
     except Exception as e:
         current_app.logger.error(f"Internal error: {e}")

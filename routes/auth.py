@@ -14,12 +14,9 @@ def register_user():
     if not extensions.FIRESTORE_ENABLED:
         return jsonify({'success': False, 'error': 'Firestore not available'}), 503
 
-    data = request.get_json()
-    if not data:
+    username, password = extensions.read_credentials('username', 'password')
+    if username is None:
         return jsonify({'success': False, 'error': 'No data provided'}), 400
-
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
 
     result = database.create_user(username, password)
 
@@ -39,12 +36,9 @@ def login_user():
     if not extensions.FIRESTORE_ENABLED:
         return jsonify({'success': False, 'error': 'Firestore not available'}), 503
 
-    data = request.get_json()
-    if not data:
+    username, password = extensions.read_credentials('username', 'password')
+    if username is None:
         return jsonify({'success': False, 'error': 'No data provided'}), 400
-
-    username = data.get('username', '').strip()
-    password = data.get('password', '')
 
     result = database.authenticate_user(username, password)
 

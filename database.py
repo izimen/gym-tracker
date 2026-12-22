@@ -184,16 +184,22 @@ def validate_password(password: str) -> tuple:
     return True, None
 
 
+def _bcrypt_input(password: str) -> bytes:
+    """bcrypt uses the first 72 bytes only. Older versions cut the rest silently, 5.x raises,
+    so cut here: long passwords work and hashes made by older versions still match."""
+    return password.encode('utf-8')[:72]
+
+
 def hash_password(password: str) -> str:
     """Hash password using bcrypt"""
     salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+    return bcrypt.hashpw(_bcrypt_input(password), salt).decode('utf-8')
 
 
 def verify_password(password: str, password_hash: str) -> bool:
     """Verify password against hash"""
     try:
-        return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
+        return bcrypt.checkpw(_bcrypt_input(password), password_hash.encode('utf-8'))
     except Exception:
         return False
 
@@ -816,8 +822,8 @@ def get_weekly_workout_history(weeks: int = 12, user_id: Optional[str] = None) -
 
         count = sum(1 for d in workout_dates if start_str <= d <= end_str)
 
-        week_num = week_start.isocalendar()[1]
-        week_label = f"{week_start.year}-W{week_num:02d}"
+        iso_year, week_num, _ = week_start.isocalendar()
+        week_label = f"{iso_year}-W{week_num:02d}"
 
         result.append({
             'week': week_label,
@@ -1610,6 +1616,22 @@ def export_full_backup() -> dict:
 # PERSONAL RECORDS & PROGRESSION
 # =============================================================================
 
+def _num(value) -> float:
+    """Number from stored weight data. The form saves '' for a field left empty."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    return 0
+
+
+def _weights(workout: dict) -> Dict[str, dict]:
+    """{part: {'kg', 'sets', 'reps'}} of a workout, always numbers."""
+    data = workout.get('weight_data')
+    if not isinstance(data, dict):
+        return {}
+    return {part: {k: _num(d.get(k)) for k in ('kg', 'sets', 'reps')}
+            for part, d in data.items() if isinstance(d, dict)}
+
+
 def get_personal_records(user_id: Optional[str] = None):
     """
     Get personal records (max weight) for each body part.
@@ -1628,7 +1650,7 @@ def get_personal_records(user_id: Optional[str] = None):
 
     for doc in docs:
         data = doc.to_dict()
-        weight_data = data.get('weight_data', {})
+        weight_data = _weights(data)
         date = data.get('date', '')
         
         for part, details in weight_data.items():
@@ -1666,7 +1688,7 @@ def get_progression(body_part: str, user_id: Optional[str] = None, limit: int = 
 
     for doc in docs:
         data = doc.to_dict()
-        weight_data = data.get('weight_data', {})
+        weight_data = _weights(data)
         
         if body_part in weight_data:
             details = weight_data[body_part]
@@ -1696,7 +1718,7 @@ def get_strength_stats(user_id: Optional[str] = None):
     
     total_volume = 0
     for workout in month_workouts:
-        weight_data = workout.get('weight_data', {})
+        weight_data = _weights(workout)
         for part, details in weight_data.items():
             kg = details.get('kg', 0)
             sets = details.get('sets', 0)
