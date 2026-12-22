@@ -82,7 +82,7 @@ class Query:
             sql.append('LIMIT ?')
             params.append(self._limit)
         rows = self._client._conn().execute(' '.join(sql), params).fetchall()
-        return iter([DocumentSnapshot(DocumentReference(self._client, self._collection, i), _loads(d))
+        return iter([DocumentSnapshot(DocumentReference(self._client, self._collection, i), d)
                      for i, d in rows])
 
     def get(self):
@@ -107,7 +107,7 @@ class DocumentReference:
     def get(self):
         row = self._client._conn().execute(
             'SELECT data FROM docs WHERE coll = ? AND id = ?', (self._collection, self.id)).fetchone()
-        return DocumentSnapshot(self, _loads(row[0]) if row else None)
+        return DocumentSnapshot(self, row[0] if row else None)
 
     def set(self, document_data, merge=False):
         conn = self._client._conn()
@@ -145,20 +145,21 @@ class DocumentReference:
 
 
 class DocumentSnapshot:
-    def __init__(self, reference, data):
+    def __init__(self, reference, text):
         self.reference = reference
         self.id = reference.id
-        self._data = data
+        self._text = text  # stored JSON, or None when the document does not exist
 
     @property
     def exists(self):
-        return self._data is not None
+        return self._text is not None
 
     def to_dict(self):
-        return None if self._data is None else _loads(_dumps(self._data))
+        # parsed on demand: every caller gets its own copy, and each document is parsed once
+        return None if self._text is None else _loads(self._text)
 
     def get(self, field_path):
-        value = self._data
+        value = self.to_dict()
         for k in field_path.split('.'):
             value = value[k]
         return value
@@ -262,12 +263,11 @@ def _to_json(o):
 
 
 def _from_json(o):
-    if isinstance(o, dict):
-        if len(o) == 1 and _DT_TAG in o:
-            return datetime.fromisoformat(o[_DT_TAG])
-        return {(k[2:] if k.startswith('__') else k): _from_json(v) for k, v in o.items()}
-    if isinstance(o, list):
-        return [_from_json(v) for v in o]
+    """json object_hook, the reverse of _to_json (called for every map, innermost first)."""
+    if len(o) == 1 and _DT_TAG in o:
+        return datetime.fromisoformat(o[_DT_TAG])
+    if any(k.startswith('__') for k in o):
+        return {(k[2:] if k.startswith('__') else k): v for k, v in o.items()}
     return o
 
 
@@ -276,4 +276,4 @@ def _dumps(data):
 
 
 def _loads(text):
-    return _from_json(json.loads(text))
+    return json.loads(text, object_hook=_from_json)
