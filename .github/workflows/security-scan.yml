@@ -25,17 +25,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install dependencies
-        run: |
-          pip install safety pip-audit
-          pip install -r requirements.txt
+      - name: Install scanners
+        run: python -m pip install safety pip-audit
 
-      - name: Audit Python Dependencies (Safety)
-        continue-on-error: true
-        run: |
-          safety check --full-report
-
-      - name: Audit Python Dependencies (pip-audit)
-        continue-on-error: true
-        run: |
-          pip-audit --strict
+      - name: Check pinned dependencies with Safety and pip-audit
+        run: python scripts/security/dependency_scan.py
