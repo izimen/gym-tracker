@@ -627,7 +627,7 @@ function renderBodyPartsGrid() {
         function createInput(placeholder, width, field, value) {
             const input = document.createElement('input');
             input.type = 'text';
-            input.inputMode = 'numeric';
+            input.inputMode = field === 'kg' ? 'decimal' : 'numeric';
             input.placeholder = placeholder;
             input.dataset.field = field;
             input.value = value;
@@ -669,7 +669,7 @@ function renderBodyPartsGrid() {
 }
 
 
-// Store raw string values; parse to int only at save time
+// Keep raw input until save so users can type a decimal separator.
 function updateWeight(part, field, value) {
     if (!weightData[part]) {
         weightData[part] = { kg: '', sets: '', reps: '' };
@@ -753,12 +753,16 @@ async function saveWorkout() {
     }
 
     try {
-        // Parse raw string values to integers for the API
         const parsedWeightData = {};
         for (const [part, data] of Object.entries(weightData)) {
             if (selectedParts.includes(part)) {
+                const kg = String(data.kg ?? '').trim().replace(',', '.');
+                if (kg && (!/^(?:\d+\.?\d*|\.\d+)$/.test(kg) || Number(kg) > 10000)) {
+                    showToast('Podaj ciężar od 0 do 10 000 kg, np. 12,5.', 'error');
+                    return;
+                }
                 parsedWeightData[part] = {
-                    kg: data.kg ? parseInt(data.kg) || '' : '',
+                    kg: kg === '' ? '' : Number(kg),
                     sets: data.sets ? parseInt(data.sets) || '' : '',
                     reps: data.reps ? parseInt(data.reps) || '' : ''
                 };
