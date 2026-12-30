@@ -55,6 +55,34 @@ def test_old_documents_with_odd_weights_are_tolerated(user):
     assert user.get('/api/strength').status_code == 200
 
 
+def test_calendar_and_dashboard_edits_keep_omitted_fields(user):
+    def workout():
+        return user.get('/api/workout/2026-01-15').get_json()
+
+    weights = {'klata': {'kg': 42}, 'uda': {'kg': 60}}
+    assert save(user, body_parts=list(weights), weight_data=weights, notes='rest').status_code == 200
+    before = workout()
+    # Calendar submits only date and selected parts.
+    assert save(user, body_parts=['klata', 'biceps']).status_code == 200
+    edited = workout()
+    assert edited['weight_data'] == {'klata': before['weight_data']['klata']}
+    assert edited['notes'] == 'rest'
+    assert edited['created_at'] == before['created_at']
+    # Dashboard submits a replacement weight map but omits notes.
+    assert save(user, weight_data={'klata': {'kg': 45}}).status_code == 200
+    assert workout()['weight_data']['klata']['kg'] == 45
+    assert workout()['notes'] == 'rest'
+
+
+@pytest.mark.parametrize('clear', [{'weight_data': {}, 'notes': ''}, {'weight_data': None, 'notes': None}])
+def test_can_clear_workout_fields_explicitly(user, clear):
+    assert save(user, weight_data={'klata': {'kg': 40}}, notes='rest').status_code == 200
+    assert save(user, **clear).status_code == 200
+    workout = user.get('/api/workout/2026-01-15').get_json()
+    assert 'weight_data' not in workout
+    assert 'notes' not in workout
+
+
 @pytest.mark.parametrize('payload', [
     {'date': '2026-02-30'}, {'date': '2026-01-15\n'}, {'date': '2026-99-99'},
     {'weight_data': {'klata': {'kg': 'abc'}}}, {'weight_data': {'klata': {'kg': -5}}},

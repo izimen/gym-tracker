@@ -110,16 +110,21 @@ class DocumentReference:
         return DocumentSnapshot(self, row[0] if row else None)
 
     def set(self, document_data, merge=False):
+        if merge:
+            return self.modify(lambda current: _deep_merge(current or {}, document_data))
         conn = self._client._conn()
         with self._client._write(conn):
-            data = dict(document_data)
-            if merge:
-                row = conn.execute('SELECT data FROM docs WHERE coll = ? AND id = ?',
-                                   (self._collection, self.id)).fetchone()
-                if row:
-                    data = _deep_merge(_loads(row[0]), data)
-            conn.execute('INSERT OR REPLACE INTO docs (coll, id, data) VALUES (?, ?, ?)',
-                         (self._collection, self.id, _dumps(data)))
+            self._replace(conn, document_data)
+
+    def _replace(self, conn, data):
+        conn.execute('INSERT OR REPLACE INTO docs (coll, id, data) VALUES (?, ?, ?)',
+                     (self._collection, self.id, _dumps(data)))
+
+    def modify(self, transform):
+        """Replace one document atomically using its current value (None if absent)."""
+        conn = self._client._conn()
+        with self._client._write(conn):
+            self._replace(conn, transform(self.get().to_dict()))
 
     def update(self, field_updates):
         conn = self._client._conn()
@@ -210,7 +215,11 @@ class _Tx:
 
     def __enter__(self):
         self._lock.acquire()
-        self._conn.execute('BEGIN IMMEDIATE')
+        try:
+            self._conn.execute('BEGIN IMMEDIATE')
+        except BaseException:
+            self._lock.release()
+            raise
 
     def __exit__(self, exc_type, *_):
         try:

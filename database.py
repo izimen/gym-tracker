@@ -524,7 +524,10 @@ def ensure_admin_user():
         print("Created admin user.")
 
 
-def save_workout(date_str: str, body_parts: list, weight_data: Optional[dict] = None, notes: Optional[str] = None, user_id: Optional[str] = None):
+_OMITTED = object()
+
+
+def save_workout(date_str: str, body_parts: list, weight_data=_OMITTED, notes=_OMITTED, user_id: Optional[str] = None):
     """
     Save a workout for a specific date.
     Collection: workouts
@@ -547,18 +550,35 @@ def save_workout(date_str: str, body_parts: list, weight_data: Optional[dict] = 
     # Document ID includes user_id for separation
     doc_id = f"{user_id}_{date_str}"
     doc_ref = db.collection('workouts').document(doc_id)
-    data = {
-        'date': date_str,
-        'user_id': user_id,
-        'body_parts': body_parts,
-        'created_at': now.isoformat(),
-    }
-    if weight_data:
-        data['weight_data'] = weight_data
-    if notes:
-        data['notes'] = notes
-    
-    doc_ref.set(data)
+
+    def edit(current):
+        data = current or {}
+        data.update(date=date_str, user_id=user_id, body_parts=body_parts)
+        data.setdefault('created_at', now.isoformat())
+        # Omitted fields survive calendar edits. Explicit null/empty values clear them.
+        weights = data.get('weight_data') if weight_data is _OMITTED else weight_data
+        selected = {part: value for part, value in (weights or {}).items() if part in body_parts}
+        if selected:
+            data['weight_data'] = selected
+        else:
+            data.pop('weight_data', None)
+        if notes is not _OMITTED:
+            if notes:
+                data['notes'] = notes
+            else:
+                data.pop('notes', None)
+        return data
+
+    if hasattr(doc_ref, 'modify'):  # SQLite
+        doc_ref.modify(edit)
+        return
+
+    @firestore.transactional
+    def write(transaction):
+        current = doc_ref.get(transaction=transaction).to_dict()
+        transaction.set(doc_ref, edit(current))
+
+    write(db.transaction())
 
 
 def delete_workout(date_str: str, user_id: Optional[str] = None):

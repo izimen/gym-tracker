@@ -94,8 +94,8 @@ def save_workout():
         return jsonify({'error': str(e).split('\n')[0]}), 400
 
     try:
-        weight_data = {part: w.model_dump() for part, w in (payload.weight_data or {}).items()}
-        database.save_workout(payload.date, payload.body_parts, weight_data, payload.notes, user_id)
+        changes = payload.model_dump(include=payload.model_fields_set & {'weight_data', 'notes'})
+        database.save_workout(payload.date, payload.body_parts, user_id=user_id, **changes)
         return jsonify({'success': True, 'date': payload.date})
     except Exception as e:
         current_app.logger.error(f"Internal error: {e}")
