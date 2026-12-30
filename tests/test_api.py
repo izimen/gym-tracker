@@ -55,6 +55,24 @@ def test_old_documents_with_odd_weights_are_tolerated(user):
     assert user.get('/api/strength').status_code == 200
 
 
+def test_health_follows_database_availability(client, monkeypatch):
+    monkeypatch.setattr(app_module, 'FIRESTORE_ENABLED', True)
+    assert client.get('/health').status_code == 200
+
+    def unavailable():
+        raise RuntimeError('storage unavailable')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(database, 'get_db', unavailable)
+        failed = client.get('/health')
+        assert failed.status_code == 503
+        assert failed.get_json()['status'] == 'degraded'
+    assert client.get('/health').status_code == 200
+
+    monkeypatch.setattr(app_module, 'FIRESTORE_ENABLED', False)
+    assert client.get('/health').status_code == 503
+
+
 def test_calendar_and_dashboard_edits_keep_omitted_fields(user):
     def workout():
         return user.get('/api/workout/2026-01-15').get_json()

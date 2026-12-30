@@ -374,17 +374,17 @@ def refresh_data():
 @app.route('/health')
 @limiter.limit("300 per hour")  # own limit instead of the daily default: monitoring polls every minute
 def health():
-    """Health check endpoint with Firestore connectivity test"""
-    result = {'status': 'healthy', 'timestamp': datetime.now().isoformat(), 'firestore': False}
+    """Report readiness to HTTP monitors, retaining the legacy firestore field."""
+    ready = False
     if FIRESTORE_ENABLED:
         try:
             db = database.get_db()
             db.collection('daily_entries').limit(1).get()
-            result['firestore'] = True
+            ready = True
         except Exception as e:
-            logger.error("Health check Firestore error: %s", e)
-            result['status'] = 'degraded'
-    return jsonify(result)
+            logger.error("Health check database error: %s", e)
+    return jsonify(status='healthy' if ready else 'degraded',
+                   timestamp=datetime.now().isoformat(), firestore=ready), 200 if ready else 503
 
 
 # =============================================================================
