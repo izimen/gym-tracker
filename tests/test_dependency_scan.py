@@ -1,5 +1,6 @@
 """Exercise the CI gate with synthetic scanner responses, without network access."""
 import json
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -40,8 +41,13 @@ def test_both_checks_run_even_after_failure(monkeypatch, capsys):
 
 def test_clean_scans_pass(monkeypatch):
     def run(command, **kwargs):
-        report = {'vulnerabilities': []} if command[0] == 'safety' else {'dependencies': [{'vulns': []}]}
-        return subprocess.CompletedProcess(command, 0, json.dumps(report))
+        if command[0] == 'safety':
+            report = '{"vulnerabilities":[]}'
+            if '--save-json' in command:
+                Path(command[command.index('--save-json') + 1]).write_text(report, encoding='utf-8')
+            # Safety 3.8 prints a deprecation banner before AND after the report.
+            return subprocess.CompletedProcess(command, 0, f'DEPRECATED: check\n{report}\nDEPRECATED: check')
+        return subprocess.CompletedProcess(command, 0, '{"dependencies":[{"vulns":[]}]}')
 
     monkeypatch.setattr(subprocess, 'run', run)
     assert dependency_scan.main() == 0

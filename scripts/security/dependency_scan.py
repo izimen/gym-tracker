@@ -1,6 +1,8 @@
 """Run both CI checks. A missing or unreadable report must never count as clean."""
 import json
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 
 COMMANDS = (
@@ -28,22 +30,33 @@ def classify(scanner, code, output):
     return 'clean' if code == 0 else 'error'
 
 
+def run_scan(command):
+    with TemporaryDirectory() as work:
+        report = Path(work) / 'safety-report.json'
+        if command[0] == 'safety':
+            # Safety 3.8 wraps stdout in deprecation banners, even with --json.
+            command = [*command, '--save-json', str(report)]
+        result = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=300)
+        output = report.read_text(encoding='utf-8') if command[0] == 'safety' else result.stdout
+        return result.returncode, output
+
+
 def main():
     failed = False
     for command in COMMANDS:
         scanner = command[0]
         try:
-            result = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=300)
+            code, output = run_scan(command)
         except (OSError, subprocess.TimeoutExpired) as exc:
             print(f'::error::{scanner}: error ({exc})')
             failed = True
             continue
-        status = classify(scanner, result.returncode, result.stdout)
+        status = classify(scanner, code, output)
         if status != 'clean':
             failed = True
-            print(f'::error::{scanner}: {status} (exit {result.returncode})')
+            print(f'::error::{scanner}: {status} (exit {code})')
             if status == 'findings':
-                print(result.stdout)
+                print(output)
         else:
             print(f'{scanner}: clean')
     return int(failed)
