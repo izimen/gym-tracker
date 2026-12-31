@@ -1,10 +1,17 @@
 # Project State
 
 **Project:** Gym Tracker  
-**Last Updated:** 2026-04-06  
-**Phase:** FULLY COMPLETE — Audited, Fixed, Verified, Deployed, Live
+**Last Updated:** 2026-12-31
+
+**Current focus:** Verify archive behavior and workout storage.
 
 ## Current Status
+
+The application defaults to archive mode. Storage defaults to Firestore and can use SQLite. The December review checked source code and test definitions only. Deployment health and current test results remain unverified.
+
+**Next step:** Run the [local checks](../docs/VERIFICATION.md) with an isolated SQLite file and compare storage readiness with the archive response.
+
+## Historical audit snapshot (April 2026)
 
 Full audit implementation + bugfix hardening completed (2026-04-06):
 - **51/55 roadmap tasks** done (93%) + **8 additional bugfix PRs** (#29-36)

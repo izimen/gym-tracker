@@ -1,18 +1,18 @@
 # 🏋️ Gym Tracker
 
-> Real-time gym occupancy tracking + workout calendar
+> Gym occupancy history and a personal workout calendar
 
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![Flask](https://img.shields.io/badge/flask-2.3+-green.svg)
 ![Cloud Run](https://img.shields.io/badge/Google%20Cloud-Run-orange.svg)
 ![License](https://img.shields.io/badge/license-MIT-purple.svg)
 
-A self-hosted gym tracker that scrapes occupancy data from eFitness-powered gym portals and provides a beautiful dashboard with workout tracking features.
+Gym Tracker is a self-hosted dashboard for gym attendance and workout tracking. It starts in archive mode. Live collection is optional and depends on a compatible eFitness portal exposing a counter.
 
 ## ✨ Features
 
 ### 📊 Gym Occupancy Monitoring
-- **Live counter** - Current number of people at the gym
+- **Live counter** - Available when collection is enabled and the portal provides current occupancy
 - **Statistics** - Averages by day of week, hour, and trends
 - **Best/Worst Hours** - Analysis of optimal training times
 - **New Year Effect** - January vs December comparison
@@ -41,8 +41,8 @@ A self-hosted gym tracker that scrapes occupancy data from eFitness-powered gym 
 
 ### Requirements
 - Python 3.11+
-- Google Cloud account with Firestore
-- Access to an eFitness-powered gym portal
+- SQLite for a local run or a Google Cloud account with Firestore for the default storage backend
+- Access to a compatible gym portal only for live collection
 
 ### Local Installation
 
@@ -53,15 +53,16 @@ cd gym-tracker
 
 # Create virtual environment
 python -m venv venv
-venv\Scripts\activate  # Windows
-# or: source venv/bin/activate  # Linux/Mac
+source venv/bin/activate  # Linux/macOS
+# On Windows PowerShell, activate with .\venv\Scripts\Activate.ps1
 
 # Install dependencies
 pip install -r requirements.txt
 
-# Configure environment variables
-cp .env.example .env
-# Edit .env and add your values (see Configuration below)
+# Use an isolated SQLite file for a local preview (Bash)
+export DB_BACKEND=sqlite
+export DB_PATH="$(mktemp -d)/gym.db"
+export SCRAPER_ENABLED=0
 
 # Run
 python app.py
@@ -69,20 +70,27 @@ python app.py
 
 Open http://localhost:5000
 
+The preview creates an empty database. Reuse the same `DB_PATH` to keep its data across launches. See the [verification guide](docs/VERIFICATION.md) for expected responses and local tests.
+
 ## ⚙️ Configuration
 
 ### Environment Variables
 
+Set variables in the process environment before starting Python. Use `.env.example` as a reference. Running `python app.py` does not load it automatically.
+
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `GYM_URL` | Your gym's eFitness portal URL (e.g., `https://your-gym.cms.efitness.com.pl`) | ✅ |
-| `GYM_EMAIL` | Login email for the gym portal | ✅ |
-| `GYM_PASSWORD` | Login password for the gym portal | ✅ |
-| `ADMIN_SECRET` | Secret token for admin endpoints | ✅ |
+| `DB_BACKEND` | `firestore` by default or `sqlite` for local storage | Optional |
+| `DB_PATH` | SQLite file in a writable directory | Recommended for SQLite |
+| `SCRAPER_ENABLED` | Set to `1` to enable live collection | Optional |
+| `GYM_URL` | Gym portal URL | Live collection only |
+| `GYM_EMAIL` | Login email for the gym portal | Live collection only |
+| `GYM_PASSWORD` | Login password for the gym portal | Live collection only |
+| `ADMIN_SECRET` | Secret token for admin endpoints | Admin requests only |
 | `PORT` | Server port (default: 5000) | ❌ |
 
 ### Google Cloud Firestore
-The application requires Firestore for data storage. Set `GOOGLE_APPLICATION_CREDENTIALS` or deploy to Cloud Run with an appropriate service account.
+For the default Firestore backend, set `GOOGLE_APPLICATION_CREDENTIALS` or deploy to Cloud Run with an appropriate service account.
 
 ## 🔧 Customization
 
@@ -92,7 +100,7 @@ Edit `database.py` and modify `GYM_HOURS` to match your gym's schedule:
 
 ```python
 GYM_HOURS = {
-    'weekday': (6, 22),  # Monday-Friday: 6:00 - 23:00
+    'weekday': (6, 23),  # Monday-Friday: 6:00 - 24:00
     'weekend': (8, 19),  # Saturday-Sunday: 8:00 - 20:00
 }
 ```
@@ -134,7 +142,7 @@ The repo includes automatic deployment via GitHub Actions:
 |----------|-------------|
 | `GET /` | Dashboard |
 | `GET /calendar` | Workout calendar |
-| `GET /api/occupancy` | Current occupancy |
+| `GET /api/occupancy` | Archive status or current occupancy when enabled |
 | `GET /api/stats` | Historical statistics |
 | `GET /health` | Health check |
 
@@ -142,15 +150,21 @@ The repo includes automatic deployment via GitHub Actions:
 | Endpoint | Description |
 |----------|-------------|
 | `POST /api/workout` | Save workout |
+| `GET /api/workout/{date}` | Read one workout |
+| `DELETE /api/workout/{date}` | Remove one workout |
+| `GET /api/workouts/month/{year}/{month}` | List workouts for a month |
 | `GET /api/workouts/dashboard` | Dashboard stats |
 | `GET /api/analytics/weekly` | Weekly statistics |
 | `GET /api/analytics/heatmap/{year}` | Yearly heatmap |
 | `GET /api/analytics/completeness/{year}/{month}` | Data completeness per day |
-| `GET /api/debug/day/{date}` | Debug raw hourly data |
 
-### Admin (require `?secret=ADMIN_SECRET`)
+### Admin (require the `X-Admin-Secret` header)
+
+Keep admin credentials out of URLs. For `POST`, `PUT` and `DELETE` requests under `/api/`, also include `X-Requested-With: XMLHttpRequest`.
+
 | Endpoint | Description |
 |----------|-------------|
+| `GET /api/debug/day/{date}` | Debug raw hourly data |
 | `GET /api/admin/users` | List users |
 | `POST /api/admin/reset-password` | Reset password |
 
@@ -183,7 +197,9 @@ Contributions are welcome! Here's how to get started:
 ```
 gym-tracker/
 ├── app.py              # Flask application
-├── database.py         # Firestore operations
+├── database.py         # Storage selection and data access
+├── docstore.py         # SQLite document store
+├── routes/             # Authentication, workouts, analytics and administration
 ├── templates/
 │   ├── dashboard.html  # Main dashboard
 │   ├── calendar.html   # Workout calendar
