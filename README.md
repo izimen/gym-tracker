@@ -70,7 +70,7 @@ python app.py
 
 Open http://localhost:5000
 
-The preview creates an empty database. Reuse the same `DB_PATH` to keep its data across launches. See the [verification guide](docs/VERIFICATION.md) for expected responses and local tests.
+A fresh preview has no workouts or occupancy history. Set `ADMIN_PASSWORD` before the first launch to choose the initial admin password. Otherwise the app generates a random one. Reuse the same `DB_PATH` to keep its data across launches. See the [verification guide](docs/VERIFICATION.md) for expected responses and local tests.
 
 ## ⚙️ Configuration
 
@@ -170,7 +170,7 @@ Keep admin credentials out of URLs. For `POST`, `PUT` and `DELETE` requests unde
 
 ## 🛡️ Security
 
-- Credentials stored exclusively in environment variables
+- Set `SECRET_KEY` in production to keep Flask sessions valid across restarts. Without it, the app tries to reuse `.flask_secret` under `APP_HOME` (default `/tmp`). The database stores password hashes.
 - Rate limiting on auth endpoints
 - Admin endpoints protected by secret
 - See [SECURITY.md](SECURITY.md) for vulnerability reporting
